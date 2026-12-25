@@ -5,6 +5,7 @@ use std::{
     time::{Instant, UNIX_EPOCH},
 };
 use tauri::{AppHandle, Emitter, State};
+use tauri_plugin_dialog::DialogExt;
 use walkdir::WalkDir;
 
 #[derive(Clone, Serialize)]
@@ -62,7 +63,8 @@ fn scan(root: PathBuf, cancel: &AtomicBool, mut report: impl FnMut(ScanProgress)
     let mut skipped = 0;
     let mut last_report = Instant::now();
     let mut cancelled = false;
-    for entry in WalkDir::new(&root).follow_links(false) {
+    // The chosen root may itself be a link. Do not follow links within it.
+    for entry in WalkDir::new(&root).follow_root_links(true).follow_links(false) {
         if cancel.load(Ordering::Relaxed) {
             cancelled = true;
             break;
@@ -101,9 +103,7 @@ fn scan(root: PathBuf, cancel: &AtomicBool, mut report: impl FnMut(ScanProgress)
 }
 
 #[tauri::command]
-async fn scan_folder(path: String, app: AppHandle, state: State<'_, ScanState>) -> Result<ScanResult, String> {
-    let root = PathBuf::from(path);
-    if !root.is_dir() { return Err("The selected folder is unavailable.".into()); }
+async fn scan_selected_folder(app: AppHandle, state: State<'_, ScanState>) -> Result<Option<ScanResult>, String> {
     if state.running.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_err() {
         return Err("A scan is already running.".into());
     }
@@ -111,10 +111,15 @@ async fn scan_folder(path: String, app: AppHandle, state: State<'_, ScanState>) 
     let cancel = Arc::clone(&state.cancel);
     let running = Arc::clone(&state.running);
     let task = tauri::async_runtime::spawn_blocking(move || {
-        scan(root, &cancel, |progress| { let _ = app.emit("scan-progress", progress); })
+        let Some(selected) = app.dialog().file().set_title("Choose a folder to analyze").blocking_pick_folder() else {
+            return Ok(None);
+        };
+        let root: PathBuf = selected.into_path().map_err(|e| e.to_string())?;
+        if !root.is_dir() { return Err("The selected folder is unavailable.".to_string()); }
+        Ok(Some(scan(root, &cancel, |progress| { let _ = app.emit("scan-progress", progress); })))
     }).await;
     running.store(false, Ordering::SeqCst);
-    task.map_err(|e| e.to_string())
+    task.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -127,7 +132,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(ScanState::default())
-        .invoke_handler(tauri::generate_handler![scan_folder, cancel_scan])
+        .invoke_handler(tauri::generate_handler![scan_selected_folder, cancel_scan])
         .run(tauri::generate_context!())
         .expect("error while running DROPZONE");
 }
@@ -148,13 +153,38 @@ mod tests {
         std::fs::create_dir(&root).unwrap();
         std::fs::write(root.join("a.txt"), b"hello").unwrap();
         std::fs::write(root.join("b.png"), b"abc").unwrap();
+        let nested = root.join("資料");
+        std::fs::create_dir(&nested).unwrap();
+        std::fs::write(nested.join("žluťoučký.txt"), b"12345").unwrap();
         let result = scan(root.clone(), &AtomicBool::new(false), |_| {});
-        assert_eq!(result.files.len(), 2);
-        assert_eq!(result.total_bytes, 8);
+        assert_eq!(result.files.len(), 3);
+        assert_eq!(result.total_bytes, 13);
+        assert!(result.files.iter().any(|file| file.name == "žluťoučký.txt"));
         let cancelled = scan(root.clone(), &AtomicBool::new(true), |_| {});
         assert!(cancelled.cancelled);
         std::fs::remove_file(root.join("a.txt")).unwrap();
         std::fs::remove_file(root.join("b.png")).unwrap();
+        std::fs::remove_file(nested.join("žluťoučký.txt")).unwrap();
+        std::fs::remove_dir(nested).unwrap();
+        std::fs::remove_dir(root).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn does_not_follow_links_inside_selected_folder() {
+        use std::os::unix::fs::symlink;
+        let nonce = std::time::SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let root = std::env::temp_dir().join(format!("dropzone-links-{}-{nonce}", std::process::id()));
+        std::fs::create_dir(&root).unwrap();
+        let nested = root.join("nested");
+        std::fs::create_dir(&nested).unwrap();
+        std::fs::write(nested.join("file.txt"), b"data").unwrap();
+        symlink(&nested, root.join("alias")).unwrap();
+        let result = scan(root.clone(), &AtomicBool::new(false), |_| {});
+        assert_eq!(result.files.len(), 1);
+        std::fs::remove_file(root.join("alias")).unwrap();
+        std::fs::remove_file(nested.join("file.txt")).unwrap();
+        std::fs::remove_dir(nested).unwrap();
         std::fs::remove_dir(root).unwrap();
     }
 }

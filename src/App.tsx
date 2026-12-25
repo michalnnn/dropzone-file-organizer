@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { open } from '@tauri-apps/plugin-dialog';
 import {
   Activity, Archive, ArrowDownToLine, ArrowRight, BarChart3, Check, ChevronRight,
   CircleHelp, Copy, File, FileAudio, FileText, Folder, FolderOpen, HardDrive,
@@ -89,10 +88,9 @@ function App() {
     setError('');
     if (!desktop) { setError('Folder scanning is available in the desktop app. You can explore the sample workspace here.'); return; }
     try {
-      const selected = await open({ directory: true, multiple: false, title: 'Choose a folder to analyze' });
-      if (typeof selected !== 'string') return;
       setBusy(true); setProgress({ count: 0, bytes: 0 });
-      const data = await invoke<ScanResult>('scan_folder', { path: selected });
+      const data = await invoke<ScanResult | null>('scan_selected_folder');
+      if (!data) return;
       record(data, false); setPage('Overview');
     } catch (e) { setError(String(e)); }
     finally { setBusy(false); }

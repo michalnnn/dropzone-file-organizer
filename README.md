@@ -1,59 +1,64 @@
 # DROPZONE
 
-Lokální desktopový organizátor souborů postavený na Tauri 2, Reactu, TypeScriptu a Rustu. Pracovní název projektu je před veřejným vydáním potřeba znovu posoudit. Viz [konkurenční analýza](COMPETITION.md).
+DROPZONE is a local desktop file organizer built with Tauri 2, React, TypeScript and Rust.
 
-## Milník 1
+[![CI](https://github.com/michalnnn/dropzone-file-organizer/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/michalnnn/dropzone-file-organizer/actions/workflows/ci.yml)
+[GitHub Releases](https://github.com/michalnnn/dropzone-file-organizer/releases)
 
-- Tmavé a světlé rozhraní se sedmi navigačními sekcemi.
-- Výběr složky a lokální rekurzivní analýza názvů, velikostí a času změny.
-- Průběh a zastavení analýzy, statistiky, filtrování souborů a rozložení podle kategorií.
-- Soubory se při analýze pouze čtou. Aplikace zatím neprovádí přesuny ani mazání.
-- Ukázková data lze otevřít výslovně přes Explore sample. Jsou označená jako ukázka.
-- Historie analýz je v tomto milníku dostupná během aktuální relace.
+## What works today
 
-Rozhraní je v angličtině. Smart Cleanup, Duplicates a Automation mají zatím informační obrazovky. SQLite, potvrzování přesunů, historie změn a jejich vracení jsou plánované pro další milníky.
+- Choose a folder with the native desktop dialog and scan its files locally.
+- View file counts, sizes, categories, modification times in the scan data, and storage breakdowns.
+- Stop a scan, browse its results and filter by category or name.
+- Switch between dark and light themes.
 
-## Požadavky
+Scanning reads metadata only. It never moves or deletes files. Links inside the selected folder are skipped, and inaccessible entries are counted as skipped. Smart Cleanup, duplicate detection and automation are planned features. Scan history currently lasts for the session.
 
-Windows 10/11, Node.js s pnpm, Rust stable pro MSVC, Microsoft C++ Build Tools a WebView2. Podrobnosti jsou v [požadavcích Tauri](https://v2.tauri.app/start/prerequisites/). Linux je další cílová platforma a vyžaduje příslušné systémové balíčky Tauri.
+## Platforms and downloads
 
-## Spuštění
+The build matrix targets Windows, Ubuntu Linux and macOS on Apple Silicon and Intel. CI results determine which builds have been verified.
 
-V adresáři projektu spusťte
+Download installers from [Releases](https://github.com/michalnnn/dropzone-file-organizer/releases) when a release has been published.
+
+| Platform | Release files |
+| --- | --- |
+| Windows | MSI or NSIS installer |
+| Linux | Debian package or AppImage |
+| macOS | DMG for Apple Silicon or Intel |
+
+On Windows, run the matching installer. On Debian or Ubuntu, install the downloaded `.deb` with `sudo apt install ./DROPZONE_*.deb` from its directory. An AppImage can be marked executable and launched from the file manager. On macOS, open the matching DMG and drag DROPZONE to Applications.
+
+Release automation creates a draft for review. macOS builds are not configured for Developer ID signing or notarization. Review the build provenance and platform guidance before opening a downloaded app.
+
+## Build from source
+
+Install Node.js 24, pnpm 11.25.0, Rust stable and the [Tauri 2 platform prerequisites](https://v2.tauri.app/start/prerequisites/). Windows needs MSVC C++ Build Tools, a Windows SDK and WebView2. Ubuntu needs the WebKitGTK and related development packages listed in the [CI workflow](.github/workflows/ci.yml). macOS needs Xcode Command Line Tools.
 
 ```sh
-pnpm install
-pnpm desktop
-```
-
-Pro samostatnou kontrolu rozhraní použijte `pnpm dev` a otevřete adresu vypsanou Vite. Prohlížeč umožňuje zobrazit ukázku, skutečný výběr složky vyžaduje desktopovou aplikaci.
-
-```sh
+pnpm install --frozen-lockfile
+pnpm check:version
+pnpm check:icons
 pnpm build
-cargo test --manifest-path src-tauri/Cargo.toml
-pnpm tauri build
+cargo test --locked --manifest-path src-tauri/Cargo.toml
+pnpm tauri dev
+pnpm tauri build -- --locked
 ```
 
-Pro vývoj na tomto počítači byl Rust nainstalován do `.toolchain`. Pokud není dostupný v PATH, v PowerShellu z kořene projektu nastavte
+The icon set is generated from the existing DROPZONE artwork with `node make-icons.mjs` after installing dependencies. The source artwork is saved in `src-tauri/icons/source.png`.
 
-```powershell
-$env:CARGO_HOME = Join-Path (Get-Location) '.toolchain/cargo'
-$env:RUSTUP_HOME = Join-Path (Get-Location) '.toolchain/rustup'
-$env:Path = (Join-Path $env:CARGO_HOME 'bin') + ';' + $env:Path
+## Releases
+
+CI builds and tests each platform on pushes and pull requests to `main`. A pushed `v*` tag matching the versions in `package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json` starts the release workflow. The platform jobs upload installers to one draft release. Initial 0.1.x releases are marked as prereleases.
+
+After CI passes and the version is ready, create and push the matching tag from the intended commit. For the first release:
+
+```sh
+git tag -a v0.1.0 -m "DROPZONE v0.1.0"
+git push origin v0.1.0
 ```
 
-## Soukromí a chování
+Review all platform jobs and the draft assets before publishing the release on GitHub.
 
-Analýza čte metadata souborů ve vybrané složce. Symbolické odkazy se při procházení nenásledují. Nepřístupné položky se započítají mezi přeskočené. Aplikace nevyžaduje účet a neodesílá obsah souborů.
-
-## Plán
-
-1. Analýza vybrané složky a dashboard.
-2. Skupiny duplicit podle velikosti a SHA-256.
-3. Návrhy přesunů s náhledem, potvrzením a historií podporující vrácení.
-4. Podrobnější mapa složek a pravidla organizace.
-5. Testování na Windows a Linuxu, instalační balíčky a GitHub Releases.
-
-## Licence
+## License
 
 [MIT](LICENSE)

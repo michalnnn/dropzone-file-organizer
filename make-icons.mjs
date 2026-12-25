@@ -1,9 +1,11 @@
 import { deflateSync } from 'node:zlib';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { spawnSync } from 'node:child_process';
 
-const out = join(dirname(fileURLToPath(import.meta.url)), 'src-tauri/icons');
+const root = dirname(fileURLToPath(import.meta.url));
+const out = join(root, 'src-tauri/icons');
 mkdirSync(out, { recursive: true });
 function crc32(data) {
   let c = 0xffffffff;
@@ -40,3 +42,20 @@ const icon = png(256);
 const ico = Buffer.alloc(22); ico.writeUInt16LE(1, 2); ico.writeUInt16LE(1, 4);
 ico.writeUInt16LE(1, 10); ico.writeUInt16LE(32, 12); ico.writeUInt32LE(icon.length, 14); ico.writeUInt32LE(22, 18);
 writeFileSync(join(out, 'icon.ico'), Buffer.concat([ico, icon]));
+
+// Generate the macOS and high-resolution Linux icons from the same artwork.
+const source = join(out, 'source.png');
+writeFileSync(source, png(1024));
+const scratchParent = join(root, 'src-tauri/target');
+mkdirSync(scratchParent, { recursive: true });
+const scratch = mkdtempSync(join(scratchParent, 'icon-generation-'));
+try {
+  const result = spawnSync(process.execPath, [
+    join(root, 'node_modules/@tauri-apps/cli/tauri.js'), 'icon', source, '--output', scratch,
+  ], { stdio: 'inherit' });
+  if (result.error) throw result.error;
+  if (result.status !== 0) throw new Error('Tauri icon generation failed');
+  for (const name of ['icon.icns', 'icon.png']) copyFileSync(join(scratch, name), join(out, name));
+} finally {
+  rmSync(scratch, { recursive: true, force: true });
+}
