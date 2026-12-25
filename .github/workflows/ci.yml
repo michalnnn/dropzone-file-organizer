@@ -15,7 +15,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-24.04, macos-latest]
+        include:
+          - os: windows-latest
+            target: ''
+          - os: ubuntu-24.04
+            target: ''
+          - os: macos-latest
+            target: aarch64-apple-darwin
+          - os: macos-latest
+            target: x86_64-apple-darwin
+    name: build (${{ matrix.os }}${{ matrix.target && format(', {0}', matrix.target) || '' }})
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -26,9 +35,12 @@ jobs:
         with:
           version: 11.25.0
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: src-tauri -> target
+          key: ${{ matrix.target }}
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
         run: |
@@ -39,4 +51,4 @@ jobs:
       - run: pnpm check:icons
       - run: pnpm build
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
-      - run: pnpm tauri build -- --locked
+      - run: pnpm tauri build ${{ matrix.target && format('--target {0}', matrix.target) || '' }} -- --locked

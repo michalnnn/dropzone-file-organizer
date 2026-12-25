@@ -48,7 +48,7 @@ The icon set is generated from the existing DROPZONE artwork with `node make-ico
 
 ## Releases
 
-CI builds and tests each platform on pushes and pull requests to `main`. A pushed `v*` tag matching the versions in `package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json` starts the release workflow. The platform jobs upload installers to one draft release. Initial 0.1.x releases are marked as prereleases.
+CI builds and tests each platform on pushes and pull requests to `main`, including installer builds for both macOS architectures. Rust tests run on the runner's native architecture. A pushed `v*` tag matching the versions in `package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json` starts the release workflow. The platform jobs upload installers to one draft release. Initial 0.1.x releases are marked as prereleases.
 
 After CI passes and the version is ready, create and push the matching tag from the intended commit. For the first release:
 
