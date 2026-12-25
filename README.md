@@ -10,9 +10,27 @@ DROPZONE is a local desktop file organizer built with Tauri 2, React, TypeScript
 - Choose a folder with the native desktop dialog and scan its files locally.
 - View file counts, sizes, categories, modification times in the scan data, and storage breakdowns.
 - Stop a scan, browse its results and filter by category or name.
+- Find matching file contents in the selected folder with Duplicate Finder.
 - Switch between dark and light themes.
 
-Scanning reads metadata only. It never moves or deletes files. Links inside the selected folder are skipped, and inaccessible entries are counted as skipped. Smart Cleanup, duplicate detection and automation are planned features. Scan history currently lasts for the session.
+The Overview scan reads metadata. Duplicate Finder also reads candidate file contents locally. Both are read-only. Links inside the selected folder are skipped, and inaccessible entries are counted as skipped. Smart Cleanup and automation are planned features. Scan history currently lasts for the session.
+
+## Duplicate Finder
+
+Analyze a real folder in Overview, then open Duplicates and select **Start scan**. Sample workspaces cannot be hashed. Expand a result to inspect its SHA-256 fingerprint and individual paths. Search names or paths, sort by size or copy count, and filter by copy count or files of at least 100 MB.
+
+The engine recursively discovers regular files under the selected folder and groups them by exact size. It skips hashing unique sizes and streams the remaining files through SHA-256 using a reusable 1 MB buffer. Files with the same size and SHA-256 are grouped together. SHA-256 provides a strong content fingerprint while keeping memory use independent of file size.
+
+Potential duplicate bytes equal the file size multiplied by the number of copies minus one. This is an estimate, and actual recoverable space can differ, for example when files share storage through hard links. The application does not remove any files.
+
+Scanning runs on a background worker with one hash stream at a time. Progress is reported periodically and cancellation is checked between reads. The engine retains file metadata and result paths in memory, so very large directory trees can still require substantial memory. Files that disappear, become unreadable or show changes in size, modification time or identity are skipped. Changes that preserve all checked metadata may go undetected.
+
+The selected directory is held open by the backend. Traversal and file opens are relative to that handle and do not follow links within it. No file contents or metadata are uploaded, and the feature never moves, renames or deletes files. On Windows the held directory handle can prevent renaming or deleting the selected folder until another folder is selected or the app is closed. Non-UTF-8 names on Unix may display replacement characters.
+
+## Roadmap
+
+- Implemented · Local folder analysis, storage views and content-based Duplicate Finder.
+- Planned · Reviewable Smart Cleanup suggestions and previewable automation rules.
 
 ## Platforms and downloads
 

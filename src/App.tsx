@@ -10,6 +10,8 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import { categories, categoryColors, formatBytes } from './types';
 import type { Category, ScanProgress, ScanResult, ScannedFile } from './types';
+import { DuplicateFinder } from './DuplicateFinder';
+import { useDuplicateFinder } from './useDuplicateFinder';
 
 type Page = 'Overview' | 'My Files' | 'Smart Cleanup' | 'Duplicates' | 'Storage Map' | 'Automation' | 'Settings';
 const navigation: { name: Page; icon: LucideIcon }[] = [
@@ -60,6 +62,7 @@ function FolderArt() {
   </svg>;
 }
 function App() {
+  const finder = useDuplicateFinder();
   const [page, setPage] = useState<Page>('Overview');
   const [result, setResult] = useState<ScanResult | null>(null);
   const [sample, setSample] = useState(false);
@@ -81,10 +84,12 @@ function App() {
     return () => { disposed = true; unlisten?.(); };
   }, []);
   function record(data: ScanResult, isSample: boolean) {
+    finder.reset();
     setResult(data); setSample(isSample);
     setHistory(h => [{ root: data.root, date: Date.now(), count: data.files.length, sample: isSample }, ...h].slice(0, 10));
   }
   async function chooseFolder() {
+    if (busy || finder.phase === 'scanning') return;
     setError('');
     if (!desktop) { setError('Folder scanning is available in the desktop app. You can explore the sample workspace here.'); return; }
     try {
@@ -136,12 +141,13 @@ function App() {
       <header className="topbar"><div className="breadcrumb"><CurrentIcon size={17}/><span>Workspace</span><ChevronRight size={14}/><strong>{page}</strong></div>
         <div className="top-status"><span className="status-dot"/> Local workspace</div></header>
       <div className="content">
-        <div className="page-heading"><div><div className="eyebrow">WORKSPACE / {page.toUpperCase()}</div><h1>{page}</h1>
-          <p>{page === 'Overview' ? 'A clear view of your files and storage.' : page === 'My Files' ? 'Browse files from your latest analysis.' : page === 'Storage Map' ? 'Explore how your analyzed space is distributed.' : page === 'Settings' ? 'Manage your workspace preferences.' : 'Tools for a more organized workspace.'}</p></div>
-          {page === 'Overview' && <button className="outline-button" disabled={busy} onClick={chooseFolder}><FolderOpen size={17}/> Choose folder</button>}
+        <div className="page-heading"><div><div className="eyebrow">WORKSPACE / {page.toUpperCase()}</div><h1>{page === 'Duplicates' ? 'Duplicate Finder' : page}</h1>
+          <p>{page === 'Overview' ? 'A clear view of your files and storage.' : page === 'My Files' ? 'Browse files from your latest analysis.' : page === 'Duplicates' ? 'Find files with matching content in your analyzed folder.' : page === 'Storage Map' ? 'Explore how your analyzed space is distributed.' : page === 'Settings' ? 'Manage your workspace preferences.' : 'Tools for a more organized workspace.'}</p></div>
+          {page === 'Overview' && <button className="outline-button" disabled={busy || finder.phase === 'scanning'} onClick={chooseFolder}><FolderOpen size={17}/> Choose folder</button>}
         </div>
         {error && <div className="notice" role="alert">{error}</div>}
         {busy && <div className="scan-banner" role="status"><LoaderCircle className="spin" size={19}/><span>Scanning… {progress.count.toLocaleString()} files · {formatBytes(progress.bytes)}</span><button onClick={cancelScan}>Stop scan</button></div>}
+        {finder.phase === 'scanning' && page !== 'Duplicates' && <div className="scan-banner" role="status"><LoaderCircle className="spin" size={19}/><span>Duplicate scan in progress</span><button onClick={() => setPage('Duplicates')}>View progress</button></div>}
         {sample && <div className="sample-banner">Sample workspace · Example data only <button onClick={() => { setResult(null); setSample(false); }}>Clear sample</button></div>}
         {result && !sample && (result.cancelled || result.skipped > 0) && <div className="notice">
           {result.cancelled ? 'Scan stopped. Showing the files found so far. ' : ''}
@@ -151,7 +157,7 @@ function App() {
           <section className="hero"><div className="hero-grid"/><div className="hero-copy"><div className="hero-kicker"><span/> LOCAL FILE ANALYSIS</div>
             <h2>{result ? 'Your workspace at a glance.' : 'Your files, in focus.'}</h2>
             <p>{result ? 'Explore the results of your latest folder scan below.' : 'Select a folder to discover what’s taking up space on your computer.'}</p>
-            <div className="hero-actions"><button className="primary-button" disabled={busy} onClick={chooseFolder}><FolderOpen size={18}/>{result ? 'Scan another folder' : 'Analyze a folder'}<ArrowRight size={16}/></button>
+            <div className="hero-actions"><button className="primary-button" disabled={busy || finder.phase === 'scanning'} onClick={chooseFolder}><FolderOpen size={18}/>{result ? 'Scan another folder' : 'Analyze a folder'}<ArrowRight size={16}/></button>
               {!result && <button className="text-button" onClick={loadSample}>Explore sample <ArrowRight size={14}/></button>}</div></div><FolderArt/>
           </section>
           <div className="section-title"><h2>At a glance</h2><span>{result ? 'Latest analysis' : 'No scan yet'}</span></div>
@@ -170,7 +176,7 @@ function App() {
           </div>
         </>}
         {page === 'My Files' && <section className="panel full-panel">
-          <div className="panel-heading"><div><h2>File browser</h2><p>{result ? result.root : 'Analyze a folder to browse its files.'}</p></div><button className="outline-button" onClick={chooseFolder} disabled={busy}><FolderOpen size={16}/> Choose folder</button></div>
+          <div className="panel-heading"><div><h2>File browser</h2><p>{result ? result.root : 'Analyze a folder to browse its files.'}</p></div><button className="outline-button" onClick={chooseFolder} disabled={busy || finder.phase === 'scanning'}><FolderOpen size={16}/> Choose folder</button></div>
           <div className="filters"><label className="search-field"><Search size={17}/><input placeholder="Search file names" value={query} onChange={e => setQuery(e.target.value)}/></label>
             <select value={filter} onChange={e => setFilter(e.target.value as Category | 'All')}><option>All</option>{categories.map(c => <option key={c}>{c}</option>)}</select></div>
           <div className="file-table"><div className="table-head"><span>Name</span><span>Category</span><span>Size</span></div>
@@ -184,9 +190,11 @@ function App() {
             <h2 className="subheading">Largest files</h2>{largest.map(f => <div className="largest-row" key={f.path}><File size={16}/><span title={f.path}>{f.name}</span><strong>{formatBytes(f.size)}</strong></div>)}</> :
             <div className="empty-message">Analyze a folder to view its storage breakdown. <button className="inline-link" onClick={chooseFolder}>Choose folder</button></div>}
         </section>}
-        {(['Smart Cleanup', 'Duplicates', 'Automation'] as Page[]).includes(page) && <section className="panel feature-panel">
+        {page === 'Duplicates' && <DuplicateFinder folder={result?.root ?? null} sample={sample} incomplete={result?.cancelled ?? false}
+          finder={finder} overview={() => setPage('Overview')} desktop={desktop} folderBusy={busy}/>}
+        {(['Smart Cleanup', 'Automation'] as Page[]).includes(page) && <section className="panel feature-panel">
           <div className="feature-icon"><CurrentIcon size={27}/></div><div className="eyebrow">PLANNED FEATURE</div><h2>{page}</h2>
-          <p>{page === 'Smart Cleanup' ? 'Reviewable organization suggestions are planned for a later milestone.' : page === 'Duplicates' ? 'Content-based duplicate detection is planned for a later milestone.' : 'Previewable file organization rules are planned for a later milestone.'}</p>
+          <p>{page === 'Smart Cleanup' ? 'Reviewable organization suggestions are planned for a later milestone.' : 'Previewable file organization rules are planned for a later milestone.'}</p>
           <button className="outline-button" onClick={() => setPage('Overview')}>Back to overview <ArrowRight size={16}/></button>
         </section>}
         {page === 'Settings' && <section className="panel full-panel"><div className="panel-heading"><div><h2>Appearance</h2><p>Choose your preferred color theme.</p></div><SettingsIcon size={20}/></div>
