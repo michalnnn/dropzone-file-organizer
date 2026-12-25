@@ -1,0 +1,7 @@
+node_modules/
+dist/
+src-tauri/target/
+.pnpm-store/
+.toolchain/
+.DS_Store
+*.log
