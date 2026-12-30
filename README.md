@@ -2,6 +2,8 @@
 
 DROPZONE is a local desktop file organizer built with Tauri 2, React, TypeScript and Rust.
 
+<span style="color:red;"><strong>Disclaimer: This tool was created using AI. Use it at your own risk.</strong></span>
+
 [![CI](https://github.com/michalnnn/dropzone-file-organizer/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/michalnnn/dropzone-file-organizer/actions/workflows/ci.yml)
 [GitHub Releases](https://github.com/michalnnn/dropzone-file-organizer/releases)
 
